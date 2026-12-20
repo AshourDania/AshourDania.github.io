@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vehicle Purchase Prediction — live demo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%232f5bea%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f1f3f6; --border: #e2e5ea;
+    --text: #15181d; --text-2: #5b6370; --text-3: #8a919c;
+    --accent: #2f5bea;
+    --pos: #15803d; --pos-soft: #dcfce7; --neg: #c2410c; --neg-soft: #ffedd5;
+    --track: #e7eaef; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 4px 16px rgba(16,24,40,.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --surface: #171a20; --surface-2: #1e222a; --border: #2a2f38;
+      --text: #eceff3; --text-2: #a3abb7; --text-3: #737b87;
+      --accent: #7b9bff;
+      --pos: #4ade80; --pos-soft: #14301f; --neg: #fb923c; --neg-soft: #3a2314;
+      --track: #262b34; --shadow: none;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 32px 20px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; }
+  h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sub { color: var(--text-2); margin: 0; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); background: var(--surface); color: var(--text);
+    padding: 7px 14px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+  form.card { padding: 8px 24px 24px; }
+  fieldset { border: 0; padding: 0; margin: 18px 0 0; }
+  legend { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin-bottom: 10px; }
+  .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 14px; }
+  label { display: block; font-size: 13px; color: var(--text-2); }
+  label span.hint { color: var(--text-3); }
+  input, select { width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: inherit; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  input.invalid { border-color: var(--neg); }
+  .divider { height: 1px; background: var(--border); margin: 22px 0 0; }
+
+  .result { position: sticky; top: 20px; padding: 24px; }
+  .gauge { position: relative; width: 220px; margin: 4px auto 0; }
+  .gauge svg { display: block; width: 100%; height: auto; }
+  .gauge .pct { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; }
+  .pct b { display: block; font-size: 44px; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .pct small { color: var(--text-2); font-size: 13px; }
+  .verdict { display: flex; justify-content: center; margin: 14px 0 6px; }
+  .badge { padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; background: var(--surface-2); color: var(--text-2); }
+  .badge.yes { background: var(--pos-soft); color: var(--pos); }
+  .badge.no { background: var(--neg-soft); color: var(--neg); }
+  .note { text-align: center; color: var(--text-3); font-size: 12.5px; margin: 0 0 18px; }
+  h2 { font-size: 14px; margin: 18px 0 10px; }
+  .factors { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+  .factor { display: grid; grid-template-columns: minmax(0, 1fr) 120px; gap: 10px; align-items: center; font-size: 13.5px; }
+  .factor .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .factor .val { color: var(--text-3); }
+  .bar { position: relative; height: 8px; background: var(--track); border-radius: 4px; }
+  .bar::after { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--text-3); opacity: .5; }
+  .bar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; transition: all .25s ease; }
+  .bar i.up { left: 50%; background: var(--pos); }
+  .bar i.down { right: 50%; background: var(--neg); }
+  .legend { display: flex; justify-content: space-between; color: var(--text-3); font-size: 12px; margin-top: 10px; }
+  .error { background: var(--neg-soft); color: var(--neg); border-radius: 9px; padding: 10px 12px; font-size: 13.5px; margin-bottom: 12px; }
+  footer { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 12.5px;
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  footer a { color: var(--accent); text-decoration: none; }
+  .loading { opacity: .55; transition: opacity .15s; }
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+    .result { position: static; order: -1; }
+    .factor { grid-template-columns: minmax(0, 1fr) 84px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Vehicle Purchase Prediction</h1>
+      <p class="sub">Will this car inquiry turn into a sale within 30 days? Explore how customer and vehicle details influence the likelihood of purchase.</p>
+    </div>
+    <div class="presets" aria-label="Load an example">
+      <button class="chip" type="button" data-preset="strong">Strong lead</button>
+      <button class="chip" type="button" data-preset="weak">Weak lead</button>
+      <button class="chip" type="button" data-preset="reset">Reset</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <form class="card" id="form" novalidate>
+      <fieldset>
+        <legend>Customer</legend>
+        <div class="row">
+          <label>Budget (SAR)<input name="Customer_Budget_SAR" type="number" min="1" step="any" required></label>
+          <label>Preferred vehicle type<select name="Preferred_Vehicle_Type"></select></label>
+          <label>Payment method<select name="Financing_Preference"></select></label>
+          <label>Previous inquiries<input name="Previous_Inquiries" type="number" min="0" step="1" required></label>
+          <label>Website visits <span class="hint">(last 30 days)</span><input name="Website_Visits_Last_30_Days" type="number" min="0" step="1" required></label>
+        </div>
+      </fieldset>
+      <div class="divider"></div>
+      <fieldset>
+        <legend>Vehicle</legend>
+        <div class="row">
+          <label>Brand<select name="Brand"></select></label>
+          <label>Model<select name="Car_Model"></select></label>
+          <label>Vehicle type<select name="Vehicle_Type"></select></label>
+          <label>Model year<input name="Model_Year" type="number" min="1990" step="1" required></label>
+          <label>Mileage (km)<input name="Mileage_KM" type="number" min="0" step="any" required></label>
+          <label>Fuel type<select name="Fuel_Type"></select></label>
+          <label>Listed price (SAR)<input name="Listed_Price_SAR" type="number" min="1" step="any" required></label>
+        </div>
+      </fieldset>
+      <div class="divider"></div>
+      <fieldset>
+        <legend>Inquiry</legend>
+        <div class="row">
+          <label>Inquiry date<input name="Inquiry_Date" type="date" required></label>
+          <label>Lead source<select name="Lead_Source"></select></label>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="card result" id="result" aria-live="polite">
+      <div id="error" class="error" hidden></div>
+      <div class="gauge">
+        <svg viewBox="0 0 220 124" aria-hidden="true">
+          <path d="M 20 112 A 90 90 0 0 1 200 112" fill="none" stroke="var(--track)" stroke-width="16" stroke-linecap="round"/>
+          <path id="arc" d="M 20 112 A 90 90 0 0 1 200 112" fill="none" stroke="var(--accent)" stroke-width="16"
+                stroke-linecap="round" pathLength="100" stroke-dasharray="0 100" style="transition: stroke-dasharray .35s ease, stroke .2s"/>
+          <line id="tick" x1="0" y1="0" x2="0" y2="0" stroke="var(--text)" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <div class="pct"><b id="pct">–</b><small>chance of purchase</small></div>
+      </div>
+      <div class="verdict"><span id="badge" class="badge">Calculating…</span></div>
+      <p class="note" id="note">&nbsp;</p>
+
+      <h2>What drives this prediction</h2>
+      <ul class="factors" id="factors"></ul>
+      <div class="legend" style="display: block; text-align: right;">
+      <span>Less likely to buy ← → More likely to buy</span>
+      </div>
+      <footer>
+        <span id="modelinfo">Model</span>
+        <a href="https://github.com/AshourDania/Vehicle-Purchase-Prediction" target="_blank" rel="noopener">Code on GitHub ↗</a>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<script>
+/* Model exported from models/vehicle_purchase_model_v2.joblib (StandardScaler + OneHotEncoder + LogisticRegression). */
+const MODEL = {"version":"v2","threshold":0.35,"intercept":-0.17042062857535376,"auc":0.7397,"numeric":[{"name":"Customer_Budget_SAR","mean":78279.85,"scale":68479.2993099192,"coef":-3.4306634513170745e-05},{"name":"Website_Visits_Last_30_Days","mean":2.7707,"scale":1.8537048065967785,"coef":0.21376696243481005},{"name":"Previous_Inquiries","mean":1.30675,"scale":1.2079960420051052,"coef":0.2713750098133138},{"name":"Mileage_KM","mean":93696.775,"scale":68370.4016157531,"coef":-0.04837362493311701},{"name":"Listed_Price_SAR","mean":77007.65,"scale":64835.35120964103,"coef":-0.002288549400250385},{"name":"Budget_Gap_SAR","mean":-1272.2,"scale":18375.732153032706,"coef":-0.007946873007098064},{"name":"Preference_Match","mean":0.77695,"scale":0.4162916015247005,"coef":0.4554137945183578},{"name":"Vehicle_Age","mean":3.85415,"scale":2.7511411773116987,"coef":-0.03663617836976969},{"name":"Log_Budget_Ratio","mean":-0.00022431181348836252,"scale":0.179623899773191,"coef":-0.5340609998171334},{"name":"Over_Budget","mean":0.48255,"scale":0.4996954047217164,"coef":-0.009806743589440487}],"categorical":[{"name":"Preferred_Vehicle_Type","cats":["Hatchback","Pickup","SUV","Sedan"],"coef":[0.0032457357638554897,-0.09993663258784236,-0.011175134922289979,-0.05926481749906896]},{"name":"Lead_Source","cats":["Google Ads","Haraj","Instagram","Referral","Snapchat","TikTok","Walk-in","Website","X (Twitter)"],"coef":[-0.0024263628187077488,-0.018530274296217557,-0.19090606573363048,0.5966458645083864,-0.26275764821030634,-0.472136360988476,0.4444903535106262,0.05553742005417502,-0.3170477752711951]},{"name":"Financing_Preference","cats":["Cash","Financing","Undecided"],"coef":[0.42833129957807375,0.043148233239247526,-0.638610382062665]},{"name":"Brand","cats":["BYD","Chevrolet","Ford","Honda","Hyundai","Kia","Lexus","MG","Nissan","Toyota"],"coef":[-0.03076833723095299,-0.029805073546707396,-0.03859593627218633,-0.02298013195879772,-0.04373550046919391,-0.004278096624986636,-0.013555080726672991,0.06343212768252603,-0.03831747736832792,-0.008527342730044688]},{"name":"Vehicle_Type","cats":["Hatchback","Pickup","SUV","Sedan"],"coef":[-0.0692635518173748,0.017443091848218784,-0.05496739475484509,-0.060342994521344624]},{"name":"Fuel_Type","cats":["Electric","Hybrid","Petrol"],"coef":[-0.03076833723095299,-0.060408265629914866,-0.07595424638446377]}]};
+/* Runs the trained logistic regression in the browser: same features, scaling and coefficients as the Python model. */
+const LABELS = {
+  Customer_Budget_SAR: "Customer budget", Website_Visits_Last_30_Days: "Website visits",
+  Previous_Inquiries: "Previous inquiries", Mileage_KM: "Mileage", Listed_Price_SAR: "Listed price",
+  Budget_Gap_SAR: "Price above/below budget", Preference_Match: "Matches preferred type",
+  Vehicle_Age: "Vehicle age", Log_Budget_Ratio: "Price vs budget", Over_Budget: "Over budget",
+  Preferred_Vehicle_Type: "Preferred type", Lead_Source: "Lead source",
+  Financing_Preference: "Payment method", Brand: "Brand", Vehicle_Type: "Vehicle type", Fuel_Type: "Fuel type",
+};
+function buildFeatures(d) {
+  const year = Number(String(d.Inquiry_Date).slice(0, 4));
+  const f = { ...d };
+  f.Budget_Gap_SAR = d.Listed_Price_SAR - d.Customer_Budget_SAR;
+  f.Preference_Match = String(d.Preferred_Vehicle_Type).trim().toLowerCase() === String(d.Vehicle_Type).trim().toLowerCase() ? 1 : 0;
+  f.Vehicle_Age = Math.max(0, year - d.Model_Year);
+  f.Log_Budget_Ratio = Math.log(d.Listed_Price_SAR / d.Customer_Budget_SAR);
+  f.Over_Budget = d.Listed_Price_SAR > d.Customer_Budget_SAR ? 1 : 0;
+  return f;
+}
+function explain(M, d) {
+  const f = buildFeatures(d), totals = {};
+  let z = M.intercept;
+  for (const n of M.numeric) { const v = n.coef * (f[n.name] - n.mean) / n.scale; z += v; totals[n.name] = v; }
+  for (const c of M.categorical) {
+    const k = c.cats.indexOf(String(f[c.name]));
+    const active = k >= 0 ? c.coef[k] : 0;
+    z += active;
+    totals[c.name] = active - c.coef.reduce((a, b) => a + b, 0) / c.coef.length;
+  }
+  const p = 1 / (1 + Math.exp(-z));
+  const merged = { Log_Budget_Ratio: totals.Log_Budget_Ratio + totals.Over_Budget + totals.Budget_Gap_SAR };
+  for (const [k, v] of Object.entries(totals)) if (!["Log_Budget_Ratio", "Over_Budget", "Budget_Gap_SAR"].includes(k)) merged[k] = v;
+  const shown = (k) => {
+    if (k === "Log_Budget_Ratio") { const x = 100 * f.Listed_Price_SAR / f.Customer_Budget_SAR; let r = Math.round(x); if (Math.abs(x - Math.floor(x) - 0.5) < 1e-9 && r % 2) r -= 1; return r + "% of budget"; }
+    if (k === "Preference_Match") return f.Preference_Match ? "Yes" : "No";
+    const v = f[k];
+    return typeof v === "number" ? Math.round(v).toLocaleString("en-US") : String(v);
+  };
+  const factors = Object.entries(merged).map(([k, v]) => ({ factor: LABELS[k], value: shown(k), impact: Math.round(v * 1000) / 1000 }))
+    .sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact));
+  return { purchase_probability: Math.round(p * 1e4) / 1e4, will_purchase: p >= M.threshold, threshold: M.threshold,
+           model_version: M.version, factors };
+}
+
+const OPTIONS = {
+  Preferred_Vehicle_Type: ["Sedan", "SUV", "Pickup", "Hatchback"],
+  Vehicle_Type: ["Sedan", "SUV", "Pickup", "Hatchback"],
+  Financing_Preference: ["Cash", "Financing", "Undecided"],
+  Fuel_Type: ["Petrol", "Hybrid", "Electric"],
+  Lead_Source: ["Referral", "Walk-in", "Website", "Google Ads", "Haraj", "Instagram", "Snapchat", "TikTok", "X (Twitter)"],
+};
+const MODELS = {
+  BYD: ["Atto 3", "Seal"], Chevrolet: ["Malibu", "Silverado", "Tahoe"], Ford: ["Explorer", "F-150", "Taurus"],
+  Honda: ["Accord", "CR-V", "Civic"], Hyundai: ["Accent", "Elantra", "Santa Fe", "Sonata", "Tucson"],
+  Kia: ["K5", "Pegas", "Picanto", "Sorento", "Sportage"], Lexus: ["ES", "LX", "RX"], MG: ["MG5", "RX5", "ZS"],
+  Nissan: ["Altima", "Navara", "Patrol", "Sunny", "X-Trail"],
+  Toyota: ["Camry", "Corolla", "Hilux", "Land Cruiser", "RAV4", "Yaris"],
+};
+const BODY = { // body type of each model in the dataset, used to fill Vehicle type automatically
+  "Atto 3": "SUV", Seal: "Sedan", Malibu: "Sedan", Silverado: "Pickup", Tahoe: "SUV", Explorer: "SUV",
+  "F-150": "Pickup", Taurus: "Sedan", Accord: "Sedan", "CR-V": "SUV", Civic: "Sedan", Accent: "Sedan",
+  Elantra: "Sedan", "Santa Fe": "SUV", Sonata: "Sedan", Tucson: "SUV", K5: "Sedan", Pegas: "Sedan",
+  Picanto: "Hatchback", Sorento: "SUV", Sportage: "SUV", ES: "Sedan", LX: "SUV", RX: "SUV", MG5: "Sedan",
+  RX5: "SUV", ZS: "SUV", Altima: "Sedan", Navara: "Pickup", Patrol: "SUV", Sunny: "Sedan", "X-Trail": "SUV",
+  Camry: "Sedan", Corolla: "Sedan", Hilux: "Pickup", "Land Cruiser": "SUV", RAV4: "SUV", Yaris: "Sedan",
+};
+const _d = new Date(), today = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, "0")}-${String(_d.getDate()).padStart(2, "0")}`;
+const PRESETS = {
+  reset: { Inquiry_Date: today, Customer_Budget_SAR: 120000, Preferred_Vehicle_Type: "SUV", Lead_Source: "Referral",
+    Website_Visits_Last_30_Days: 4, Previous_Inquiries: 2, Financing_Preference: "Cash", Brand: "Toyota",
+    Car_Model: "RAV4", Vehicle_Type: "SUV", Model_Year: 2022, Mileage_KM: 45000, Fuel_Type: "Petrol", Listed_Price_SAR: 112000 },
+  strong: { Inquiry_Date: today, Customer_Budget_SAR: 150000, Preferred_Vehicle_Type: "Sedan", Lead_Source: "Walk-in",
+    Website_Visits_Last_30_Days: 8, Previous_Inquiries: 4, Financing_Preference: "Cash", Brand: "Toyota",
+    Car_Model: "Camry", Vehicle_Type: "Sedan", Model_Year: 2023, Mileage_KM: 30000, Fuel_Type: "Hybrid", Listed_Price_SAR: 105000 },
+  weak: { Inquiry_Date: today, Customer_Budget_SAR: 70000, Preferred_Vehicle_Type: "Sedan", Lead_Source: "TikTok",
+    Website_Visits_Last_30_Days: 0, Previous_Inquiries: 0, Financing_Preference: "Undecided", Brand: "Nissan",
+    Car_Model: "Patrol", Vehicle_Type: "SUV", Model_Year: 2020, Mileage_KM: 160000, Fuel_Type: "Petrol", Listed_Price_SAR: 115000 },
+};
+const NUMERIC = ["Customer_Budget_SAR", "Website_Visits_Last_30_Days", "Previous_Inquiries", "Model_Year", "Mileage_KM", "Listed_Price_SAR"];
+
+const form = document.getElementById("form");
+const $ = (n) => form.elements[n];
+const fill = (sel, items) => { sel.innerHTML = items.map((v) => `<option>${v}</option>`).join(""); };
+Object.entries(OPTIONS).forEach(([k, v]) => fill($(k), v));
+fill($("Brand"), Object.keys(MODELS));
+
+function setModels(brand, model) {
+  fill($("Car_Model"), MODELS[brand]);
+  $("Car_Model").value = model && MODELS[brand].includes(model) ? model : MODELS[brand][0];
+}
+function load(preset) {
+  const p = PRESETS[preset];
+  setModels(p.Brand, p.Car_Model);
+  Object.entries(p).forEach(([k, v]) => { $(k).value = v; });
+  predict();
+}
+
+let timer, seq = 0;
+function payload() {
+  const data = Object.fromEntries(new FormData(form));
+  NUMERIC.forEach((k) => { data[k] = data[k] === "" ? null : Number(data[k]); });
+  return data;
+}
+function showError(msg) {
+  const el = document.getElementById("error");
+  el.hidden = !msg; el.textContent = msg || "";
+}
+
+function predict() {
+  form.querySelectorAll("input").forEach((i) => i.classList.toggle("invalid", !i.checkValidity()));
+  if (!form.checkValidity()) { showError("Fill in every field with a valid value to see the prediction."); return; }
+  const d = payload();
+  if (d.Model_Year > Number(d.Inquiry_Date.slice(0, 4)) + 1) { showError("Model year cannot be more than one year after the inquiry date."); return; }
+  showError(null);
+  render(explain(MODEL, d));
+}
+
+function render(r) {
+  const p = r.purchase_probability, t = r.threshold;
+  document.getElementById("pct").textContent = Math.round(p * 100) + "%";
+  const arc = document.getElementById("arc");
+  arc.setAttribute("stroke-dasharray", `${(p * 100).toFixed(1)} 100`);
+  arc.setAttribute("stroke", r.will_purchase ? "var(--pos)" : "var(--neg)");
+  // threshold tick on the gauge
+  const a = Math.PI * (1 - t), cx = 110, cy = 112;
+  const tick = document.getElementById("tick");
+  tick.setAttribute("x1", cx + 76 * Math.cos(a)); tick.setAttribute("y1", cy - 76 * Math.sin(a));
+  tick.setAttribute("x2", cx + 104 * Math.cos(a)); tick.setAttribute("y2", cy - 104 * Math.sin(a));
+  const badge = document.getElementById("badge");
+  badge.className = "badge " + (r.will_purchase ? "yes" : "no");
+  badge.textContent = r.will_purchase ? "Likely to buy" : "Unlikely to buy";
+  document.getElementById("note").textContent =
+    `Leads at or above ${Math.round(t * 100)}% are flagged as likely buyers (tick on the gauge).`;
+
+  const top = r.factors.filter((f) => Math.abs(f.impact) >= 0.01).slice(0, 7);
+  const max = Math.max(0.6, ...top.map((f) => Math.abs(f.impact)));
+  document.getElementById("factors").innerHTML = top.map((f) => {
+    const w = (Math.abs(f.impact) / max) * 50;
+    const dir = f.impact >= 0 ? "up" : "down";
+    return `<li class="factor" title="${f.impact >= 0 ? "Raises" : "Lowers"} the chance">
+      <span class="name">${f.factor} <span class="val">· ${f.value}</span></span>
+      <span class="bar"><i class="${dir}" style="width:${w}%"></i></span></li>`;
+  }).join("") || `<li class="factor"><span class="name val">Close to an average inquiry on every factor.</span></li>`;
+}
+
+form.addEventListener("input", (e) => {
+  if (e.target.name === "Brand") setModels(e.target.value);
+  if (e.target.name === "Brand" || e.target.name === "Car_Model") $("Vehicle_Type").value = BODY[$("Car_Model").value];
+  clearTimeout(timer); timer = setTimeout(predict, 250);
+});
+form.addEventListener("submit", (e) => e.preventDefault());
+document.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => load(b.dataset.preset)));
+
+document.getElementById("modelinfo").textContent = `Model ${MODEL.version} · test AUC ${MODEL.auc.toFixed(2)} · runs in your browser`;
+load("reset");
+</script>
+</body>
+</html>

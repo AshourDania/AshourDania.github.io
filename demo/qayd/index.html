@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Qayd · قيد — live demo</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="app.css" />
+  <style>
+    .demo-note { margin: 0 auto 1.2rem; max-width: 1100px; padding: .7rem 1rem; border: 1.5px dashed var(--line); font: .8rem/1.5 var(--mono); color: var(--ink-soft); background: var(--paper); }
+    .demo-note b { color: var(--ink); }
+    .desk { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: .8rem; margin-bottom: 1.2rem; }
+    .pick { all: unset; box-sizing: border-box; cursor: pointer; background: var(--paper); border: 1px solid var(--line); padding: .5rem; display: flex; flex-direction: column; gap: .4rem; transition: transform .15s, border-color .15s; }
+    .pick:hover { transform: translateY(-2px); border-color: var(--ink-soft); }
+    .pick:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+    .pick.on { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+    .pick img { width: 100%; aspect-ratio: 3/4; object-fit: cover; object-position: top; border: 1px solid var(--line); background: #fff; }
+    .pick b { font: 600 .78rem var(--mono); }
+    .pick span { font-size: .74rem; color: var(--ink-soft); line-height: 1.3; }
+    .source-pick { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: 0 0 1.2rem; font: .8rem var(--mono); color: var(--ink-soft); }
+    .mark { font-weight: 700; margin-inline-start: .35rem; }
+    .mark.ok { color: var(--green); }
+    .mark.no { color: var(--red); cursor: help; }
+    .keyline { font: .74rem var(--mono); color: var(--ink-soft); text-align: start; padding: .55rem 0; border-bottom: 1px dashed var(--line); margin-bottom: .5rem; }
+    .keyline b { color: var(--ink); }
+    .tabs a { cursor: pointer; }
+    #ledger-tab tbody tr { cursor: pointer; }
+    @media (max-width: 640px) { .tally { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  </style>
+</head>
+<body>
+  <header class="letterhead">
+    <span class="brand">
+      <img src="logo.svg" alt="" />
+      <span class="brand-name">Qayd<span class="ar">قيد</span>
+        <span class="brand-tag">Invoice desk · <span class="ar">مكتب الفواتير</span></span></span>
+    </span>
+    <div class="doc-meta">
+      <strong>RAW → BRONZE → SILVER → GOLD</strong>
+      <span>Live demo · real pipeline output</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <a role="tab" data-tab="desk" class="active" href="#">Desk<span class="ar">نماذج</span></a>
+    <a role="tab" data-tab="ledger" href="#">Ledger<span class="ar">سجل الفواتير</span></a>
+    <a role="tab" data-tab="reports" href="#">Reports<span class="ar">التقارير</span></a>
+  </nav>
+
+  <main class="folder">
+    <p class="demo-note">Every result here was produced by running the Qayd pipeline on its <b>421 test invoices</b> (Tesseract 5.3.4 on Linux) and building silver and gold with <b>dbt</b>. Nothing is typed by hand: this page shows what the pipeline actually read, including its mistakes.</p>
+
+    <section id="desk-tab">
+      <div class="page-title">
+        <h1>Pick an invoice <span class="ar">اختر فاتورة</span></h1>
+        <p>Choose a sample, then switch between the PDF and the scanned photo of the same invoice to see how much harder the scan is.</p>
+      </div>
+      <div class="desk" id="desk"></div>
+      <div class="source-pick">Read from
+        <span class="currency"><button type="button" data-src="pdf" class="active">PDF</button><button type="button" data-src="scan">Scanned photo</button></span>
+      </div>
+      <section id="result"></section>
+    </section>
+
+    <section id="ledger-tab" class="hidden">
+      <div class="page-title">
+        <h1>Invoice ledger <span class="ar">سجل الفواتير</span></h1>
+        <p>Every file the pipeline read: one bronze row each, failures included. Click an entry to see what was extracted.</p>
+      </div>
+      <div class="tally" id="tally"></div>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Search no., name, file… · ابحث" />
+        <select id="status">
+          <option value="">All statuses · كل الحالات</option>
+          <option value="parsed">Accepted · مقبولة</option>
+          <option value="validation_failed">Check · تحتاج مراجعة</option>
+          <option value="extraction_failed">Unreadable · غير مقروءة</option>
+        </select>
+        <select id="layout">
+          <option value="">All types · كل الأنواع</option>
+          <option value="ocr">Tax invoice · فاتورة ضريبية</option>
+          <option value="superstore">Store invoice · فاتورة متجر</option>
+        </select>
+      </div>
+      <div class="ledger">
+        <table class="list">
+          <thead><tr>
+            <th>Status<span class="ar">الحالة</span></th>
+            <th>Invoice no.<span class="ar">رقم الفاتورة</span></th>
+            <th>Date<span class="ar">التاريخ</span></th>
+            <th>Party<span class="ar">البائع / العميل</span></th>
+            <th class="num">Total<span class="ar">الإجمالي</span></th>
+            <th>Type<span class="ar">النوع</span></th>
+            <th>File<span class="ar">الملف</span></th>
+          </tr></thead>
+          <tbody id="rows"><tr><td colspan="7" class="empty">Loading the ledger…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="reports-tab" class="hidden">
+      <div class="page-title">
+        <h1>Management report <span class="ar">تقرير الإدارة</span></h1>
+        <p>Business numbers from the gold layer, built by dbt from the bronze rows. All 18 dbt data tests passed on this build.</p>
+      </div>
+      <div class="report-meta" id="meta"></div>
+      <div id="report"><p class="empty">Loading the report… <span class="ar">جاري تحميل التقرير</span></p></div>
+    </section>
+  </main>
+
+  <footer class="site">QAYD · TESSERACT · PARQUET · DUCKDB · DBT — <a href="https://github.com/AshourDania/qayd" target="_blank" rel="noopener">CODE ON GITHUB ↗</a></footer>
+
+  <div class="overlay hidden" id="overlay"><div class="folder-sheet" id="detail"></div></div>
+
+  <script src="app.js"></script>
+  <script src="reports.js"></script>
+  <script>
+  {
+    const tabs = [...document.querySelectorAll(".tabs a")];
+    function show(name) {
+      tabs.forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+      ["desk", "ledger", "reports"].forEach((n) => document.getElementById(n + "-tab").classList.toggle("hidden", n !== name));
+    }
+    tabs.forEach((t) => t.addEventListener("click", (e) => { e.preventDefault(); show(t.dataset.tab); }));
+
+    let data = null, pick = 0, src = "pdf";
+    const deskEl = document.getElementById("desk"), resultEl = document.getElementById("result");
+    const srcBtns = [...document.querySelectorAll("[data-src]")];
+
+    function renderDesk() {
+      deskEl.innerHTML = data.samples.map((s, i) => `
+        <button class="pick${i === pick ? " on" : ""}" type="button" data-i="${i}">
+          <img src="${escapeHtml(s.files.scan.img)}" alt="" loading="lazy" />
+          <b>${escapeHtml(s.id)}</b><span>${escapeHtml(s.title)}</span>
+        </button>`).join("");
+    }
+    function renderPick() {
+      const s = data.samples[pick], f = s.files[src];
+      srcBtns.forEach((b) => b.classList.toggle("active", b.dataset.src === src));
+      deskEl.querySelectorAll(".pick").forEach((b, i) => b.classList.toggle("on", i === pick));
+      resultEl.innerHTML = renderInvoice({ ...f.rec, invoice: f.rec, file_url: f.img, truth: s.truth });
+    }
+    deskEl.addEventListener("click", (e) => { const b = e.target.closest(".pick"); if (b) { pick = +b.dataset.i; renderPick(); } });
+    srcBtns.forEach((b) => b.addEventListener("click", () => { src = b.dataset.src; renderPick(); }));
+
+    /* ledger */
+    const search = document.getElementById("search"), statusFilter = document.getElementById("status"), layoutFilter = document.getElementById("layout");
+    const rowsEl = document.getElementById("rows"), tallyEl = document.getElementById("tally");
+    const overlay = document.getElementById("overlay"), detail = document.getElementById("detail");
+    const party = (inv) => inv.seller || inv.bill_to || inv.client || "";
+    const total = (inv) => inv.gross_total ?? inv.total;
+    const TYPES = { ocr: "Tax", superstore: "Store" };
+    let shown = [];
+    function matches(inv) {
+      const q = search.value.trim().toLowerCase();
+      const text = [inv.invoice_number, party(inv), inv.client, inv.source_file].filter(Boolean).join(" ").toLowerCase();
+      return (!q || text.includes(q)) && (!statusFilter.value || inv.status === statusFilter.value) && (!layoutFilter.value || inv.layout === layoutFilter.value);
+    }
+    function renderRows() {
+      shown = data.ledger.filter(matches);
+      const parsed = shown.filter((i) => i.status === "parsed").length;
+      const rate = shown.length ? ((100 * parsed) / shown.length).toFixed(1) : "0.0";
+      tallyEl.innerHTML = `
+        <div><div class="n">${shown.length}</div><div class="t">Invoices · فاتورة</div></div>
+        <div class="ok"><div class="n">${parsed}</div><div class="t">Accepted · مقبولة</div></div>
+        <div class="bad"><div class="n">${shown.length - parsed}</div><div class="t">To review · تحتاج مراجعة</div></div>
+        <div class="rate"><div class="n">${rate}%</div><div class="t">Success rate · نسبة النجاح</div></div>`;
+      rowsEl.innerHTML = shown.length ? shown.map((inv, i) => `
+        <tr data-index="${i}">
+          <td>${stamp(inv.status, true)}</td>
+          <td class="mono">${escapeHtml(inv.invoice_number || "—")}</td>
+          <td class="mono">${escapeHtml(inv.invoice_date || "—")}</td>
+          <td class="wrap" dir="auto">${escapeHtml(party(inv) || "—")}</td>
+          <td class="num">${isEmpty(total(inv)) ? '<span class="null">—</span>' : formatAmount(total(inv))}</td>
+          <td>${escapeHtml(TYPES[inv.layout] || "—")}</td>
+          <td class="mono">${escapeHtml(inv.source_file || "")}</td>
+        </tr>`).join("") : '<tr><td colspan="7" class="empty">No entries match · لا توجد نتائج</td></tr>';
+    }
+    function openDetail(inv) {
+      const sample = data.samples.flatMap((s) => Object.values(s.files).map((f) => ({ f, s }))).find(({ f }) => f.rec.source_file === inv.source_file);
+      detail.innerHTML = '<button class="close" id="close" type="button">CLOSE ✕ <span class="ar">إغلاق</span></button>' +
+        renderInvoice(sample ? { ...sample.f.rec, invoice: sample.f.rec, file_url: sample.f.img, truth: sample.s.truth } : { ...inv, invoice: inv });
+      overlay.classList.remove("hidden");
+      document.getElementById("close").addEventListener("click", closeDetail);
+    }
+    function closeDetail() { overlay.classList.add("hidden"); detail.innerHTML = ""; }
+    rowsEl.addEventListener("click", (e) => { const r = e.target.closest("tr[data-index]"); if (r) openDetail(shown[+r.dataset.index]); });
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) closeDetail(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDetail(); });
+    [search, statusFilter, layoutFilter].forEach((el) => el.addEventListener("input", renderRows));
+
+    fetch("data.json").then((r) => r.json()).then((d) => {
+      data = d;
+      renderDesk(); renderPick(); renderRows(); loadReport(d.report);
+    }).catch((err) => { resultEl.innerHTML = `<div class="notice">Could not load the demo data: ${escapeHtml(err.message)}</div>`; });
+  }
+  </script>
+</body>
+</html>
